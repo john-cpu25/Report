@@ -215,7 +215,8 @@ const TopBar = () => {
                     <div className="flex gap-1">
                       {[
                         { id: 'MODELLING', display: 'SM' },
-                        { id: 'PT&REO', display: 'PR' },
+                        { id: 'PT&REO 1', display: 'PR1' },
+                        { id: 'PT&REO 2', display: 'PR2' },
                         { id: 'ENGINEER', display: 'SE' },
                         { id: 'ETABS', display: 'LE' }
                       ].map(t => (

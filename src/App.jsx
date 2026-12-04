@@ -19,6 +19,7 @@ import BambooBackground from './components/BambooBackground'
 import Workflows from './components/Workflows'
 import AdminPanel from './components/AdminPanel'
 import PersonalSpace from './components/PersonalSpace'
+import Planner from './components/Planner'
 import DrawingsManager from './components/DrawingsManager'
 import DrawingTracker from './components/DrawingTracker'
 import ProfileModal from './components/ProfileModal'
@@ -67,11 +68,12 @@ function App() {
   // Route Guard Logic
   const canAccessAdmin = isAdmin;
 
-  const isFullViewportTab = ['personal', 'leave', 'dashboard', 'drawing-tracker'].includes(activeTab);
+  const isFullViewportTab = ['personal', 'planner', 'leave', 'dashboard', 'drawing-tracker'].includes(activeTab);
 
   const renderContent = () => {
     switch (activeTab) {
       case 'personal': return <PersonalSpace />;
+      case 'planner': return <Planner />;
       case 'leave': return <AnnualLeave />;
       case 'projects': return <Projects />;
       case 'dashboard': return <Dashboard />;

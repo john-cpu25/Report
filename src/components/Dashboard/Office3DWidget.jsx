@@ -45,40 +45,60 @@ const DEMO_SEATMAP = [
   ['B-4', 'Anh Nguyen', 'nam'],
   ['B-5', 'Hoang Pham', 'nam'],
   ['A-6', 'Quang Tran', 'nam'],
-  ['A-8', 'Johnny Nguyen', 'nam'],
+  ['A-8', 'Nhan Nguyen', 'nam'],
   ['A-9', 'Kamala Tran', 'nu'],
   ['B-6', 'Tien Tran', 'nam'],
   ['B-7', 'Quan Nguyen', 'nam'],
   ['B-8', 'Khanh Nguyen', 'nam'],
   ['B-9', 'Khang Trinh', 'nam'],
   ['C-8', 'Khiem Nguyen', 'nam'],
-  ['C-9', 'Neil Ly', 'nam'],
+  ['C-9', 'Nguyen Ly', 'nam'],
   ['C-3', 'Cuong Pham', 'nam'],
   ['C-4', 'Loc Pham', 'nam'],
   ['C-5', 'Nam Le', 'nam'],
-  ['D-3', 'Annie Tran', 'nu'],
+  ['D-3', 'Ngan Tran', 'nu'],
   ['D-5', 'Trung The Nguyen', 'nam'],
   ['GĐ', 'Giám đốc', 'nam'],
 ];
 
 const CLOSED_STATUSES = new Set(['completed', 'done', 'checked', 'cancelled', 'canceled', 'closed']);
+const ACTIVE_STATUSES = new Set(['wip', 'in progress', 'in_progress', 'doing']);
+const MAX_ACTIVE_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
 const isTaskOpen = (t) => {
   if (!t) return false;
+  const title = String(t.title || t.task_name || t.name || '').trim().toUpperCase();
+  if (title === 'TIMESHEET') return false;
+
   const rawStatus = String(t.status ?? '').trim().toLowerCase();
   if (CLOSED_STATUSES.has(rawStatus)) return false;
 
   const s = Number(t.status);
-  if (t.status !== '' && t.status !== null && t.status !== undefined && !isNaN(s)) {
-    if (s >= 3) return false; // 3 = Checked, >= 4 = Completed
-  }
+  const hasNumStatus = t.status !== '' && t.status !== null && t.status !== undefined && !isNaN(s);
+  if (hasNumStatus && s >= 3) return false; // 3 = Checked, >= 4 = Completed
 
   const checkedAt = t.checked_at || t.date_checked || t.dateChecked || t._raw?.checked_at;
   const completedAt = t.completed_at || t.date_complete || t.dateComplete || t._raw?.completed_at;
+  const startedAt = t.started_at || t.date_started || t.dateStarted || t._raw?.started_at;
   const progress = Number(t.progress ?? t._raw?.progress) || 0;
+  const hoursComplete = Number(t.hours_complete ?? t._raw?.hours_complete) || 0;
   if (checkedAt || completedAt || progress >= 100) return false;
 
-  return true;
+  // Bỏ qua các task cũ quá 14 ngày bị quên đóng trên hệ thống
+  const refDate = startedAt || t.planned_start || t.date_start || t.created_at;
+  if (refDate) {
+    const ts = new Date(refDate).getTime();
+    if (!isNaN(ts) && Date.now() - ts > MAX_ACTIVE_AGE_MS) return false;
+  }
+
+  // Chỉ tính là đang có task làm khi đã bắt đầu (started_at / status=2 / WIP / có tiến độ)
+  return Boolean(
+    startedAt ||
+      progress > 0 ||
+      hoursComplete > 0 ||
+      ACTIVE_STATUSES.has(rawStatus) ||
+      (hasNumStatus && s === 2)
+  );
 };
 
 const normName = (s) =>

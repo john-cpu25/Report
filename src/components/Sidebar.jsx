@@ -44,6 +44,7 @@ const Sidebar = () => {
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
         { id: 'personal', label: 'Personal', icon: UserIcon },
+        { id: 'planner', label: 'Planner', icon: CalendarClock },
         { id: 'projects', label: 'Projects', icon: FolderKanban },
         { id: 'leave', label: 'Annual Leave', icon: Battery },
         { id: 'drawing-tracker', label: 'Drawing Tracker', icon: FileOutput },

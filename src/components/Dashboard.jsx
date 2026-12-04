@@ -119,7 +119,8 @@ const polar3DPlugin = {
 
 const TEAMS = [
   { id: 'MODELLING', display: 'STR MODELING' },
-  { id: 'PT&REO', display: 'PT & REO' },
+  { id: 'PT&REO 1', display: 'PT & REO 1' },
+  { id: 'PT&REO 2', display: 'PT & REO 2' },
   { id: 'ENGINEER', display: 'SLAB ENGINEER' },
   { id: 'ETABS', display: 'LATERAL ENGINEER' }
 ];
@@ -128,6 +129,8 @@ const TEAM_COLORS = {
   'ALL': '#6366f1',
   'MODELLING': '#3b82f6',
   'PT&REO': '#10b981',
+  'PT&REO 1': '#10b981',
+  'PT&REO 2': '#14b8a6',
   'ENGINEER': '#f43f5e',
   'ETABS': '#f59e0b'
 };
@@ -146,11 +149,17 @@ const PALETTE = [
 ];
 
 
+const isHiddenDashboardUser = (u) => {
+  const nm = (u?.name || '').toLowerCase().trim();
+  return nm === 'tam phan' || nm === 'tâm phan';
+};
+
 // Compact 3D Mini Brain Map Component for Dashboard Integration
 const MiniBrainMap = ({ teamId }) => {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
-  const { dashboardUsers: users, dashboardTasks: tasks, isDashboardLoading: loading, theme } = useApp();
+  const { dashboardUsers: rawUsers, dashboardTasks: tasks, isDashboardLoading: loading, theme } = useApp();
+  const users = useMemo(() => (rawUsers || []).filter(u => !isHiddenDashboardUser(u)), [rawUsers]);
 
   const angleX = useRef(-0.3);
   const angleY = useRef(0.5);
@@ -173,7 +182,13 @@ const MiniBrainMap = ({ teamId }) => {
 
     // 2. Filter users by teamId
     const cleanTeamId = (teamId || '').toString().toUpperCase().replace(/\s+/g, '');
-    const teamMembers = users.filter(u => u && (u.team || '').toString().toUpperCase().replace(/\s+/g, '').includes(cleanTeamId));
+    const teamMembers = users.filter(u => {
+      if (!u) return false;
+      const ut = (u.team || '').toString().toUpperCase().replace(/\s+/g, '');
+      if (cleanTeamId === 'PT&REO1') return ut === 'PT&REO1' || ut === 'PT&REO';
+      if (cleanTeamId === 'PT&REO2') return ut.includes('PT&REO2');
+      return ut.includes(cleanTeamId);
+    });
     const teamMemberIds = new Set(teamMembers.map(u => u.id));
 
     // Find managers/creators connected to team members
@@ -720,7 +735,7 @@ const MiniBrainMap = ({ teamId }) => {
 const Dashboard = () => {
   const {
     dashboardProjects: projects,
-    dashboardUsers: users,
+    dashboardUsers: rawUsers,
     dashboardTasks: tasks,
     dashboardLeave: leaves,
     isDashboardLoading: loading,
@@ -729,6 +744,7 @@ const Dashboard = () => {
     adminActiveTeam,
     theme
   } = useApp();
+  const users = useMemo(() => (rawUsers || []).filter(u => !isHiddenDashboardUser(u)), [rawUsers]);
 
   const isDark = theme === 'DARK' || theme === 'GALAXY';
 
@@ -738,7 +754,7 @@ const Dashboard = () => {
     if (!userTeam) return 'ALL';
     const teamUpper = userTeam.toUpperCase();
     if (teamUpper.includes('MODEL')) return 'MODELLING';
-    if (teamUpper.includes('PT') || teamUpper.includes('REO')) return 'PT&REO';
+    if (teamUpper.includes('PT') || teamUpper.includes('REO')) return teamUpper.includes('2') ? 'PT&REO 2' : 'PT&REO 1';
     if (teamUpper.includes('SLAB') || teamUpper.includes('ENGINEER')) return 'ENGINEER';
     if (teamUpper.includes('ETABS') || teamUpper.includes('LATERAL')) return 'ETABS';
     return 'ALL';
@@ -798,12 +814,13 @@ const Dashboard = () => {
 
   const activeTeamId = useMemo(() => {
     if (isAdmin) {
-      return adminActiveTeam;
+      return adminActiveTeam === 'PT&REO' ? 'PT&REO 1' : adminActiveTeam;
     }
     const teamUpper = (userTeam || 'MODELLING').toUpperCase().replace(/\s+/g, '');
     if (teamUpper.includes('MODELLING')) return 'MODELLING';
     if (teamUpper.includes('ENGINEER')) return 'ENGINEER';
-    if (teamUpper.includes('PT&REO')) return 'PT&REO';
+    if (teamUpper.includes('PT&REO')) return teamUpper.includes('2') ? 'PT&REO 2' : 'PT&REO 1';
+    if (teamUpper.includes('ETABS')) return 'ETABS';
     return 'MODELLING';
   }, [isAdmin, adminActiveTeam, userTeam]);
 
@@ -813,12 +830,12 @@ const Dashboard = () => {
       const teamUpper = (u.team || '').toUpperCase();
       let mappedTeam = 'ALL';
       if (teamUpper.includes('MODEL')) mappedTeam = 'MODELLING';
-      else if (teamUpper.includes('PT') || teamUpper.includes('REO')) mappedTeam = 'PT&REO';
+      else if (teamUpper.includes('PT') || teamUpper.includes('REO')) mappedTeam = teamUpper.includes('2') ? 'PT&REO 2' : 'PT&REO 1';
       else if (teamUpper.includes('SLAB') || teamUpper.includes('ENGINEER')) mappedTeam = 'ENGINEER';
       else if (teamUpper.includes('ETABS') || teamUpper.includes('LATERAL')) mappedTeam = 'ETABS';
       
       // If admin active team uses the display names, we should match carefully.
-      return mappedTeam === activeTeamId || (u.team || '').toUpperCase().replace(/\s+/g, '') === activeTeamId;
+      return mappedTeam === activeTeamId || (u.team || '').toUpperCase().replace(/\s+/g, '') === activeTeamId.replace(/\s+/g, '');
     });
     
     return teamUsers.map(u => {
@@ -829,9 +846,22 @@ const Dashboard = () => {
         return format(d, 'yyyy-MM-dd') === format(now, 'yyyy-MM-dd');
       });
       const isTaskActive = (t) => {
+        if (!t) return false;
+        const title = String(t.title || t.task_name || t.name || '').trim().toUpperCase();
+        if (title === 'TIMESHEET') return false;
+        const raw = String(t.status ?? '').trim().toLowerCase();
+        if (['completed', 'done', 'checked', 'cancelled', 'canceled', 'closed'].includes(raw)) return false;
         const s = Number(t.status);
-        if (!isNaN(s)) return s > 2;
-        return t.status === 'WIP' || !t.status;
+        const hasNum = t.status !== '' && t.status !== null && t.status !== undefined && !isNaN(s);
+        if (hasNum && s >= 3) return false;
+        if (t.checked_at || t.completed_at || (Number(t.progress) || 0) >= 100) return false;
+        return Boolean(
+          t.started_at ||
+          (Number(t.progress) || 0) > 0 ||
+          (Number(t.hours_complete) || 0) > 0 ||
+          ['wip', 'in progress', 'in_progress', 'doing'].includes(raw) ||
+          (hasNum && s === 2)
+        );
       };
       const activeTask = todaysTasks.find(t => isTaskActive(t));
       
@@ -1283,9 +1313,10 @@ const Dashboard = () => {
   const teamPulse = useMemo(() => {
     const teams = [
       { id: 'MODELLING', display: 'STR MODELING' },
-      { id: 'PT&REO', display: 'PT & REO' },
+      { id: 'PT&REO 1', display: 'PT & REO 1' },
       { id: 'ENGINEER', display: 'SLAB ENGINEER' },
-      { id: 'ETABS', display: 'LATERAL ENGINEER' }
+      { id: 'ETABS', display: 'LATERAL ENGINEER' },
+      { id: 'PT&REO 2', display: 'PT & REO 2' }
     ];
 
     const now = new Date();
@@ -1295,7 +1326,9 @@ const Dashboard = () => {
         const teamUpper = (u.team || '').toUpperCase();
         let mappedTeam = 'ALL';
         if (teamUpper.includes('MODEL')) mappedTeam = 'MODELLING';
-        else if (teamUpper.includes('PT') || teamUpper.includes('REO')) mappedTeam = 'PT&REO';
+        else if (teamUpper.includes('PT') || teamUpper.includes('REO')) {
+          mappedTeam = teamUpper.includes('2') ? 'PT&REO 2' : 'PT&REO 1';
+        }
         else if (teamUpper.includes('SLAB') || teamUpper.includes('ENGINEER')) mappedTeam = 'ENGINEER';
         else if (teamUpper.includes('ETABS') || teamUpper.includes('LATERAL')) mappedTeam = 'ETABS';
         return mappedTeam === t.id;
@@ -1310,9 +1343,22 @@ const Dashboard = () => {
       });
 
       const isTaskActive = (task) => {
+        if (!task) return false;
+        const title = String(task.title || task.task_name || task.name || '').trim().toUpperCase();
+        if (title === 'TIMESHEET') return false;
+        const raw = String(task.status ?? '').trim().toLowerCase();
+        if (['completed', 'done', 'checked', 'cancelled', 'canceled', 'closed'].includes(raw)) return false;
         const s = Number(task.status);
-        if (!isNaN(s)) return s > 2;
-        return task.status === 'WIP' || !task.status;
+        const hasNum = task.status !== '' && task.status !== null && task.status !== undefined && !isNaN(s);
+        if (hasNum && s >= 3) return false;
+        if (task.checked_at || task.completed_at || (Number(task.progress) || 0) >= 100) return false;
+        return Boolean(
+          task.started_at ||
+          (Number(task.progress) || 0) > 0 ||
+          (Number(task.hours_complete) || 0) > 0 ||
+          ['wip', 'in progress', 'in_progress', 'doing'].includes(raw) ||
+          (hasNum && s === 2)
+        );
       };
 
       const workingUserIds = new Set(todaysTasks.filter(task => isTaskActive(task)).map(task => task.user_id));
@@ -1353,8 +1399,8 @@ const Dashboard = () => {
         leave: leaveListNames,
         dailyTasks: dailyTasks.length > 0 ? dailyTasks : null,
         capacity: teamUsers.length > 0 ? Math.round((workingList.length / teamUsers.length) * 100) : 0,
-        hasData: teamUsers.length > 0 || teamTasks.length > 0,
-        isVisible: isAdmin || (t.id === (userTeam || '').toUpperCase().replace(/\s+/g, ''))
+        hasData: teamUsers.length > 0 || teamTasks.length > 0 || t.id === 'PT&REO 2',
+        isVisible: isAdmin || (t.id.replace(/\s+/g, '') === (userTeam || '').toUpperCase().replace(/\s+/g, '')) || (t.id === 'PT&REO 1' && (userTeam || '').toUpperCase().replace(/\s+/g, '') === 'PT&REO')
       };
     });
   }, [users, tasks, projects, leaves, isAdmin, userTeam]);
@@ -1457,7 +1503,7 @@ const Dashboard = () => {
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-2 shrink-0">
           {/* LEFT: Teams Section (8/12) */}
-          <div className="xl:col-span-8 flex flex-col gap-2">
+          <div className="xl:col-span-12 flex flex-col gap-2">
             
             {(!canViewAllTeams || adminViewMode === 'TEAM') ? (
               // FIG 1: TEAM VIEW (Side by side structure, max height 258px)
@@ -1561,10 +1607,10 @@ const Dashboard = () => {
 
               </div>
             ) : (
-              // FIG 2: ORIGINAL 2x2 GRID (Default View for Admin/Non-Team users)
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 auto-rows-fr flex-1">
-                {teamPulse.map((team, i) => (
-                  <div key={i} className="flex flex-col h-[105px] 2xl:h-[130px] max-h-[130px] min-h-0">
+              // FIG 2: 3x2 GRID (Default View for Admin/Non-Team users)
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 auto-rows-fr flex-1">
+                {[teamPulse[0], teamPulse[1], teamPulse[4], teamPulse[2], teamPulse[3]].filter(Boolean).map((team) => (
+                  <div key={team.id} className="flex flex-col h-[105px] 2xl:h-[130px] max-h-[130px] min-h-0">
                     <motion.div variants={itemVariants} className="team-card h-[105px] 2xl:h-[130px] max-h-[130px] overflow-hidden flex flex-col md:flex-row gap-2 relative flex-1 p-2">
                       {(!team.hasData && loading) ? (
                         <div className="absolute inset-0 flex items-center justify-center bg-black/5 backdrop-blur-[2px] z-20 rounded-2xl">
@@ -1607,7 +1653,7 @@ const Dashboard = () => {
                         </div>
                       </div>
 
-                      {/* Right Column - Tasks (Closer and Wider) */}
+                      {/* Right Column - Tasks */}
                       <div className="flex-1 min-w-0 min-h-0 h-full bg-[var(--bg-surface)]/50 border border-[var(--border)] rounded-xl flex flex-col justify-start overflow-hidden">
                         <div className="flex flex-col justify-start gap-1.5 h-full p-2.5 overflow-y-auto custom-scrollbar min-h-0">
                           {team.dailyTasks ? team.dailyTasks.map((t, j) => (
@@ -1628,115 +1674,19 @@ const Dashboard = () => {
                     </motion.div>
                   </div>
                 ))}
+
+                {/* Empty Card Placeholder (No Data) */}
+                <div className="flex flex-col h-[105px] 2xl:h-[130px] max-h-[130px] min-h-0">
+                  <motion.div variants={itemVariants} className="team-card h-[105px] 2xl:h-[130px] max-h-[130px] overflow-hidden flex flex-col md:flex-row gap-2 relative flex-1 p-2">
+                    <div className="w-[125px] shrink-0 h-full" />
+                    <div className="flex-1 min-w-0 min-h-0 h-full bg-[var(--bg-surface)]/50 border border-[var(--border)] rounded-xl flex flex-col items-center justify-center opacity-60">
+                      <CheckCircle2 size={16} className="text-[var(--text-dim)] mb-1.5" />
+                      <span className="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-widest">All Caught Up</span>
+                    </div>
+                  </motion.div>
+                </div>
               </div>
             )}
-          </div>
-
-          {/* RIGHT: Currency & Market Section (4/12) */}
-          <div className="xl:col-span-4 flex flex-col">
-             <motion.div 
-               variants={itemVariants} 
-               className="team-card flex-1 flex flex-col justify-between p-3 2xl:p-3.5"
-             >
-                <div className="flex items-center justify-between">
-                   <div className="flex items-center gap-2.5">
-                      <div className="market-icon w-9 h-9 rounded-xl flex items-center justify-center shrink-0">
-                         <span className="font-black text-base">A$</span>
-                      </div>
-                      <div>
-                         <h3 className="text-xs font-black text-[var(--text-main)] uppercase tracking-tight">AUD / VND</h3>
-                         <p className="market-live text-[10px] font-bold uppercase flex items-center gap-1">
-                            <span className="market-live-dot w-1 h-1 rounded-full animate-pulse"></span> Vietcombank Live
-                         </p>
-                      </div>
-                   </div>
-                    <div className="flex items-center">
-                       {/* Yesterday's Price (Blue Box) */}
-                       {audRate.yesterday && (
-                          <div className="text-right pr-2.5 border-r border-[var(--glass-border)] mr-2.5">
-                             <p className="text-[10px] font-black text-[var(--text-muted)] uppercase tracking-wider mb-0.5">YESTERDAY</p>
-                             <p className="text-xs font-black text-[var(--text-main)]">
-                                {audRate.yesterday.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                             </p>
-                          </div>
-                       )}
-                       
-                       {/* Today's Price (Red Box) */}
-                       <div className="text-right">
-                          <div className={`flex items-center gap-1 font-black text-base ${audRate.isUp !== false ? 'rate-up' : 'rate-down'}`}>
-                             {audRate.isUp !== false ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-                             <span>{audRate.rate.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                          </div>
-                          <p className={`text-[9.5px] font-bold ${audRate.isUp !== false ? 'rate-change-up' : 'rate-change-down'}`}>
-                             {audRate.change} Yesterday
-                          </p>
-                       </div>
-                    </div>
-                </div>
-
-                {/* Main Content Area: Left Stacked Cards, Right Trend Line Chart */}
-                <div className="flex flex-col sm:flex-row gap-2.5 mt-1 flex-1 min-h-0 overflow-hidden">
-                   {/* Left Column: Stacked Rate Cards */}
-                   <div className="w-full sm:w-[115px] flex flex-col gap-1 shrink-0 justify-between">
-                      <div 
-                       className="bg-[var(--bg-surface)]/50 rounded-xl border border-[var(--border)] hover:bg-[var(--bg-surface)] transition-colors group flex flex-col justify-center flex-1"
-                       style={{ padding: '4px 8px' }}
-                      >
-                         <p className="text-[12px] font-black text-[var(--text-muted)] uppercase mb-0.5 group-hover:text-[var(--text-main)] transition-colors tracking-tighter">Buy Cash</p>
-                         <p className="text-[11px] font-semibold text-[var(--text-main)] truncate">{audRate.buy.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      </div>
-                      <div 
-                        className="rate-card-accent rounded-xl flex flex-col justify-center flex-1"
-                        style={{ padding: '4px 8px' }}
-                       >
-                         <p className="rate-card-accent__label text-[12px] font-black uppercase mb-0.5 transition-colors tracking-tighter">Buy Transfer</p>
-                         <p className="rate-card-accent__value text-[11px] font-semibold truncate">{audRate.rate.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      </div>
-                      <div 
-                       className="bg-[var(--bg-surface)]/50 rounded-xl border border-[var(--border)] hover:bg-[var(--bg-surface)] transition-colors group flex flex-col justify-center flex-1"
-                       style={{ padding: '4px 8px' }}
-                      >
-                         <p className="text-[12px] font-black text-[var(--text-muted)] uppercase mb-0.5 group-hover:text-[var(--text-main)] transition-colors tracking-tighter">Sell Rate</p>
-                         <p className="text-[11px] font-semibold text-[var(--text-main)] truncate">{audRate.sell.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                      </div>
-                   </div>
-
-                   {/* Right Column: Trend Line Chart */}
-                   <div className="flex-1 bg-[var(--bg-surface)]/30 rounded-xl border border-[var(--border)] p-1.5 relative overflow-hidden flex flex-col justify-between min-h-0">
-                      {/* Chart Header */}
-                      <div className="flex items-center justify-end mb-0.5 z-10">
-                         <div className="flex gap-1 bg-[var(--bg-main)]/60 p-0.5 rounded-lg border border-[var(--border)]/50">
-                            {['5D', '1M', '1Y', 'ALL'].map(tab => (
-                               <button
-                                  key={tab}
-                                  onClick={() => setMarketTab(tab)}
-                                  className={`text-[10px] font-black px-1.5 py-0.5 rounded-md transition-all ${
-                                     marketTab === tab 
-                                        ? 'market-tab-active' 
-                                        : 'market-tab-inactive'
-                                  }`}
-                               >
-                                  {tab}
-                               </button>
-                            ))}
-                         </div>
-                      </div>
-
-                      {/* Chart Area */}
-                      <div className="flex-1 relative w-full min-h-[75px] mt-0.5">
-                         {isMarketLoading && (
-                            <div className="absolute inset-0 flex items-center justify-center bg-transparent z-10">
-                               <div className="chart-spinner w-4 h-4 border rounded-full animate-spin"></div>
-                            </div>
-                         )}
-                         <Line 
-                            data={chartData} 
-                            options={chartOptions} 
-                         />
-                      </div>
-                   </div>
-                </div>
-             </motion.div>
           </div>
         </div>
 
