@@ -4,6 +4,7 @@ import { Plus, Trash2, RefreshCw, Download, Search, Check, ChevronDown } from 'l
 import * as XLSX from 'xlsx';
 import { getCachedApexTimesheetData, subscribeApexTimesheetData, fetchApexTimesheetData } from '../../services/apexTimesheetCache';
 import { getCanonicalName, isSameUser } from '../../utils/userUtils';
+import { toFilterArray, matchesValueInFilter, matchesUserInFilter } from '../../utils/filterUtils';
 import { getWeeksForMonth, isRecordInTimeRange, getWeeksInDateRange, getWorkingDaysCount, filterRecordByDateRange } from '../../utils/timeUtils';
 
 const getUtilizationBadge = (rate) => {
@@ -329,22 +330,22 @@ const TimesheetPlusView = forwardRef(({
       }
 
       // Filter: Team
-      if (selectedTeam && teamName.toLowerCase() !== selectedTeam.trim().toLowerCase()) return;
+      if (!matchesValueInFilter(teamName, selectedTeam)) return;
 
       // Filter: Project
-      if (selectedProject) {
-        const selP = selectedProject.trim().toLowerCase();
-        if (selP === 'apex' || selP === 'apex free' || selP === 'apex annual leave') {
-          if (projectCode.toLowerCase() !== selP) return;
-        } else {
-          if (projectCode.toLowerCase() !== selP && baseProjectCode.toLowerCase() !== selP) return;
-        }
+      const selProjs = toFilterArray(selectedProject).map(p => p.toLowerCase());
+      if (selProjs.length > 0) {
+        const matchProj = selProjs.some(selP => {
+          if (selP === 'apex' || selP === 'apex free' || selP === 'apex annual leave') {
+            return projectCode.toLowerCase() === selP;
+          }
+          return projectCode.toLowerCase() === selP || baseProjectCode.toLowerCase() === selP;
+        });
+        if (!matchProj) return;
       }
 
       // Filter: User
-      if (selectedUser) {
-        if (!isSameUser(rawUserName, selectedUser) && !isSameUser(userName, selectedUser)) return;
-      }
+      if (!matchesUserInFilter(rawUserName, selectedUser) && !matchesUserInFilter(userName, selectedUser)) return;
 
       // Filter: Search
       if (searchQuery) {

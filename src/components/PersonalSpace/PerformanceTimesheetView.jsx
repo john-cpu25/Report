@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../supabaseClient';
 import { Edit2, Check, RotateCcw, Download } from 'lucide-react';
 import { calculateDailyWorkingMinutes } from '../../utils/performanceEngine';
+import { toFilterArray } from '../../utils/filterUtils';
 import { getCachedApexTimesheetData, subscribeApexTimesheetData, fetchApexTimesheetData } from '../../services/apexTimesheetCache';
 import { getWeeksForMonth, isRecordInTimeRange, filterRecordByDateRange } from '../../utils/timeUtils';
 import { getCanonicalName } from '../../utils/userUtils';
@@ -584,25 +585,24 @@ const PerformanceTimesheetView = forwardRef(({
         const taskTypeName = (timeSheetTypeMap[record.kind] || '').toString().trim().toUpperCase();
 
         // 1. Team filter
-        if (selectedTeam) {
-          if (!checkStaffInTeam(staffName, selectedTeam, allUsersList, userTeamByName)) return;
-        }
+        const selTeams1 = toFilterArray(selectedTeam);
+        if (selTeams1.length > 0 && !selTeams1.some(t => checkStaffInTeam(staffName, t, allUsersList, userTeamByName))) return;
 
         // 2. Project filter
-        if (selectedProject) {
-          const selP = selectedProject.trim().toLowerCase();
-          const matchProj = projectKey.toLowerCase() === selP ||
-                            projectFullName.toLowerCase() === selP ||
-                            projectFullName.toLowerCase().includes(selP) ||
-                            projectKey.toLowerCase().includes(selP);
+        const selProjs1 = toFilterArray(selectedProject).map(p => p.toLowerCase());
+        if (selProjs1.length > 0) {
+          const matchProj = selProjs1.some(selP =>
+            projectKey.toLowerCase() === selP ||
+            projectFullName.toLowerCase() === selP ||
+            projectFullName.toLowerCase().includes(selP) ||
+            projectKey.toLowerCase().includes(selP)
+          );
           if (!matchProj) return;
         }
 
         // 3. User / Member filter
-        if (selectedUser) {
-          const selU = selectedUser.trim().toLowerCase();
-          if (userName.toLowerCase() !== selU && staffName.toLowerCase() !== selU) return;
-        }
+        const selUsers1 = toFilterArray(selectedUser).map(u => u.toLowerCase());
+        if (selUsers1.length > 0 && !selUsers1.includes(userName.toLowerCase()) && !selUsers1.includes(staffName.toLowerCase())) return;
 
         // 4. Search text filter
         if (searchQuery) {
@@ -696,11 +696,14 @@ const PerformanceTimesheetView = forwardRef(({
         const staffName = getCanonicalStaffName(userName);
         if (userName.toLowerCase() === 'admin' || staffName.toLowerCase() === 'admin' || userName.toLowerCase().includes('admin') || staffName.toLowerCase().includes('admin')) return;
 
-        if (selectedTeam && !checkStaffInTeam(staffName, selectedTeam, allUsersList, userTeamByName)) return;
-        if (selectedUser && userName.toLowerCase() !== selectedUser.trim().toLowerCase() && staffName.toLowerCase() !== selectedUser.trim().toLowerCase()) return;
-        if (selectedProject) {
-          const selP = selectedProject.trim().toLowerCase();
-          if (projectKey.toLowerCase() !== selP && projectFullName.toLowerCase() !== selP && !projectFullName.toLowerCase().includes(selP) && !projectKey.toLowerCase().includes(selP)) return;
+        const selTeams2 = toFilterArray(selectedTeam);
+        if (selTeams2.length > 0 && !selTeams2.some(t => checkStaffInTeam(staffName, t, allUsersList, userTeamByName))) return;
+        const selUsers2 = toFilterArray(selectedUser).map(u => u.toLowerCase());
+        if (selUsers2.length > 0 && !selUsers2.includes(userName.toLowerCase()) && !selUsers2.includes(staffName.toLowerCase())) return;
+        const selProjs2 = toFilterArray(selectedProject).map(p => p.toLowerCase());
+        if (selProjs2.length > 0) {
+          const matchProj = selProjs2.some(selP => projectKey.toLowerCase() === selP || projectFullName.toLowerCase() === selP || projectFullName.toLowerCase().includes(selP) || projectKey.toLowerCase().includes(selP));
+          if (!matchProj) return;
         }
         if (searchQuery) {
           const q = searchQuery.trim().toLowerCase();
@@ -775,9 +778,9 @@ const PerformanceTimesheetView = forwardRef(({
       };
     });
 
-    if (selectedProject) {
-      const selP = selectedProject.trim().toLowerCase();
-      rows = rows.filter(r => r.key.toLowerCase() === selP || r.key.toLowerCase().includes(selP));
+    const selProjs3 = toFilterArray(selectedProject).map(p => p.toLowerCase());
+    if (selProjs3.length > 0) {
+      rows = rows.filter(r => selProjs3.some(selP => r.key.toLowerCase() === selP || r.key.toLowerCase().includes(selP)));
     }
 
     if (searchQuery) {
@@ -800,7 +803,8 @@ const PerformanceTimesheetView = forwardRef(({
   const teamPerformanceData = useMemo(() => {
     const { staffHoursMap, staffProjectMap, staffApexMap, staffLearningMap, staffApexTimeMap, staffLeaveTimesheetMap, staffOtMap, staffWeekendMap } = timesheetAggregated;
 
-    const selTeamNorm = (selectedTeam || '').trim().toLowerCase();
+    const selTeamsNorm = toFilterArray(selectedTeam).map(t => t.toLowerCase());
+    const selTeamNorm = selTeamsNorm[0] || '';
 
     const staffSet = new Set();
     const staffOrdered = [];
@@ -961,15 +965,19 @@ const PerformanceTimesheetView = forwardRef(({
       );
     });
 
-    if (selectedTeam) {
-      filteredRows = filteredRows.filter(r => checkStaffInTeam(r.staff, selectedTeam, allUsersList, userTeamByName));
+    const selTeams4 = toFilterArray(selectedTeam);
+    if (selTeams4.length > 0) {
+      filteredRows = filteredRows.filter(r => selTeams4.some(t => checkStaffInTeam(r.staff, t, allUsersList, userTeamByName)));
     }
-    if (selectedUser) {
-      const selU = selectedUser.trim().toLowerCase();
-      const selDName = getCanonicalStaffName(selectedUser).trim().toLowerCase();
+    const selUsers4 = toFilterArray(selectedUser);
+    if (selUsers4.length > 0) {
       filteredRows = filteredRows.filter(r => {
         const staffNorm = r.staff.trim().toLowerCase();
-        return staffNorm === selU || staffNorm === selDName || staffNorm.includes(selU) || selU.includes(staffNorm);
+        return selUsers4.some(u => {
+          const selU = u.toLowerCase();
+          const selDName = getCanonicalStaffName(u).trim().toLowerCase();
+          return staffNorm === selU || staffNorm === selDName || staffNorm.includes(selU) || selU.includes(staffNorm);
+        });
       });
     }
 
@@ -978,11 +986,13 @@ const PerformanceTimesheetView = forwardRef(({
       filteredRows = filteredRows.filter(r => r.staff.toLowerCase().includes(q));
     }
 
-    if (selectedProject) {
-      const isSelApex = selectedProject.trim().toUpperCase() === 'APEX';
-      if (isSelApex) {
+    const selProjs4 = toFilterArray(selectedProject).map(p => p.toUpperCase());
+    if (selProjs4.length > 0) {
+      const hasApex = selProjs4.includes('APEX');
+      const hasOther = selProjs4.some(p => p !== 'APEX');
+      if (hasApex && !hasOther) {
         filteredRows = filteredRows.filter(r => (r.apexTime > 0 || r.freeTime > 0));
-      } else {
+      } else if (!hasApex && hasOther) {
         filteredRows = filteredRows.filter(r => r.workTime > 0);
       }
     }

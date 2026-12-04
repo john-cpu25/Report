@@ -6,6 +6,7 @@ import { supabase } from '../../supabaseClient';
 import { calculateDailyWorkingMinutes } from '../../utils/performanceEngine';
 import { getCachedApexTimesheetData, subscribeApexTimesheetData, fetchApexTimesheetData } from '../../services/apexTimesheetCache';
 import { getCanonicalName, isSameUser } from '../../utils/userUtils';
+import { toFilterArray, matchesValueInFilter, matchesUserInFilter } from '../../utils/filterUtils';
 import { getWeeksForMonth, isRecordInTimeRange, filterRecordByDateRange } from '../../utils/timeUtils';
 
 const TEAM_COLUMNS = [
@@ -246,25 +247,22 @@ const TotalTimesheetView = forwardRef(({
         const taskTypeName = (timeSheetTypeMap[record.kind] || 'GENERAL').toString().trim().toUpperCase();
 
         // 1. Team filter
-        if (selectedTeam) {
-          const selT = selectedTeam.trim().toLowerCase();
-          if (userTeam.toLowerCase() !== selT) return;
-        }
+        if (!matchesValueInFilter(userTeam, selectedTeam)) return;
 
         // 2. Project filter
-        if (selectedProject) {
-          const selP = selectedProject.trim().toLowerCase();
-          const matchProj = projectKey.toLowerCase() === selP ||
-                            projectFullName.toLowerCase() === selP ||
-                            projectFullName.toLowerCase().includes(selP) ||
-                            projectKey.toLowerCase().includes(selP);
+        const selProjsRec = toFilterArray(selectedProject).map(p => p.toLowerCase());
+        if (selProjsRec.length > 0) {
+          const matchProj = selProjsRec.some(selP =>
+            projectKey.toLowerCase() === selP ||
+            projectFullName.toLowerCase() === selP ||
+            projectFullName.toLowerCase().includes(selP) ||
+            projectKey.toLowerCase().includes(selP)
+          );
           if (!matchProj) return;
         }
 
         // 3. User filter
-        if (selectedUser) {
-          if (!isSameUser(rawUserName, selectedUser) && !isSameUser(userName, selectedUser)) return;
-        }
+        if (!matchesUserInFilter(rawUserName, selectedUser) && !matchesUserInFilter(userName, selectedUser)) return;
 
         const pEntry = getProjectEntry(projectKey);
         const teamId = classifyTaskTeam(userTeam, taskTypeName);
@@ -326,13 +324,17 @@ const TotalTimesheetView = forwardRef(({
         const userName = getCanonicalName(rawUserName);
         const userTeam = (userObj?.team || userTeamByName[rawUserName] || userTeamByName[userName] || t.team || 'APEX').toString().trim().toUpperCase();
 
-        if (selectedTeam && userTeam.toLowerCase() !== selectedTeam.trim().toLowerCase()) return;
-        if (selectedUser) {
-          if (!isSameUser(rawUserName, selectedUser) && !isSameUser(userName, selectedUser)) return;
-        }
-        if (selectedProject) {
-          const selP = selectedProject.trim().toLowerCase();
-          if (projectKey.toLowerCase() !== selP && projectFullName.toLowerCase() !== selP && !projectFullName.toLowerCase().includes(selP) && !projectKey.toLowerCase().includes(selP)) return;
+        if (!matchesValueInFilter(userTeam, selectedTeam)) return;
+        if (!matchesUserInFilter(rawUserName, selectedUser) && !matchesUserInFilter(userName, selectedUser)) return;
+        const selProjsTask = toFilterArray(selectedProject).map(p => p.toLowerCase());
+        if (selProjsTask.length > 0) {
+          const matchProj = selProjsTask.some(selP =>
+            projectKey.toLowerCase() === selP ||
+            projectFullName.toLowerCase() === selP ||
+            projectFullName.toLowerCase().includes(selP) ||
+            projectKey.toLowerCase().includes(selP)
+          );
+          if (!matchProj) return;
         }
 
         const taskName = (t.name || t.detail || '(no detail)').toString().trim();

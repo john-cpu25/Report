@@ -22,6 +22,8 @@ import PerformanceView from './PersonalSpace/PerformanceView';
 import NeumorphicPersonalSwitcher from './buttons/NeumorphicPersonalSwitcher';
 import NeumorphicSearch from './buttons/NeumorphicSearch';
 import NeumorphicDropdown from './buttons/NeumorphicDropdown';
+import NeumorphicMultiDropdown from './buttons/NeumorphicMultiDropdown';
+import { toFilterArray, matchesValueInFilter, matchesUserInFilter } from '../utils/filterUtils';
 
 import MultiWeekPicker from './PersonalSpace/MultiWeekPicker';
 
@@ -197,9 +199,9 @@ const PersonalSpace = () => {
 
   // Local Filter States
   const [localFilters, setLocalFilters] = useState({
-    team: '',
-    user: '',
-    project: '',
+    team: [],
+    user: [],
+    project: [],
     search: ''
   });
 
@@ -242,9 +244,9 @@ const PersonalSpace = () => {
         const userName = (uObj?.name || uObj?.full_name || '').toString().trim();
         const userTeam = (uObj?.team || localMaps.userTeamByName?.[userName.toLowerCase()] || '').toString().trim().toUpperCase();
 
-        if (localFilters.team && userTeam.toLowerCase() !== localFilters.team.trim().toLowerCase()) return;
-        if (localFilters.project && pKey.toLowerCase() !== localFilters.project.trim().toLowerCase()) return;
-        if (localFilters.user && !isSameUser(userName, localFilters.user)) return;
+        if (!matchesValueInFilter(userTeam, localFilters.team)) return;
+        if (!matchesValueInFilter(pKey, localFilters.project)) return;
+        if (!matchesUserInFilter(userName, localFilters.user)) return;
 
         let rowHours = 0;
         if (timeRange === 'date_range' && customDateRange?.startDate && customDateRange?.endDate) {
@@ -361,7 +363,7 @@ const PersonalSpace = () => {
   // Dynamic Options for Filters
   const filterOptions = useMemo(() => {
     const data = rbacBaseTasks;
-    const selectedTeam = (localFilters.team || '').trim().toLowerCase();
+    const selectedTeams = toFilterArray(localFilters.team).map(t => t.toLowerCase());
     const isUUID = (str) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
 
     // 1. Teams: All distinct valid teams
@@ -375,11 +377,11 @@ const PersonalSpace = () => {
       .sort();
 
     // 2. Filter tasks based on selected Team
-    const teamTasks = selectedTeam 
+    const teamTasks = selectedTeams.length > 0
       ? data.filter(t => {
           const tTeam = (t.team || '').toString().trim().toLowerCase();
           const fallbackTeam = (localMaps.userTeamByName?.[(t.userName || '').toLowerCase().trim()] || '').toLowerCase();
-          return tTeam === selectedTeam || fallbackTeam === selectedTeam;
+          return selectedTeams.includes(tTeam) || selectedTeams.includes(fallbackTeam);
         })
       : data;
 
@@ -410,9 +412,9 @@ const PersonalSpace = () => {
       ...(localMaps.rawUsers || []),
       ...(dashboardUsers || [])
     ].filter(u => !isAustralia(u));
-    if (selectedTeam) {
+    if (selectedTeams.length > 0) {
       const fromUsers = allKnownUsers
-        .filter(u => (u.team || '').toString().trim().toLowerCase() === selectedTeam)
+        .filter(u => selectedTeams.includes((u.team || '').toString().trim().toLowerCase()))
         .map(u => u.name);
 
       const fromTasks = teamTasks.map(t => t.userName);
@@ -435,14 +437,18 @@ const PersonalSpace = () => {
 
   // Auto-reset user or project if no longer valid under current team
   useEffect(() => {
-    if (localFilters.user && filterOptions.users.length > 0 && !filterOptions.users.includes(localFilters.user)) {
-      setLocalFilters(prev => ({ ...prev, user: '' }));
+    const selUsers = toFilterArray(localFilters.user);
+    if (selUsers.length > 0 && filterOptions.users.length > 0) {
+      const valid = selUsers.filter(u => filterOptions.users.includes(u));
+      if (valid.length !== selUsers.length) setLocalFilters(prev => ({ ...prev, user: valid }));
     }
   }, [filterOptions.users, localFilters.user]);
 
   useEffect(() => {
-    if (localFilters.project && filterOptions.projects.length > 0 && !filterOptions.projects.includes(localFilters.project)) {
-      setLocalFilters(prev => ({ ...prev, project: '' }));
+    const selProjs = toFilterArray(localFilters.project);
+    if (selProjs.length > 0 && filterOptions.projects.length > 0) {
+      const valid = selProjs.filter(p => filterOptions.projects.includes(p));
+      if (valid.length !== selProjs.length) setLocalFilters(prev => ({ ...prev, project: valid }));
     }
   }, [filterOptions.projects, localFilters.project]);
 
@@ -483,17 +489,14 @@ const PersonalSpace = () => {
       if (!dateMatch) return false;
 
       // 2. Team Filter
-      const selTeam = localFilters.team?.trim().toLowerCase();
-      const matchTeam = !selTeam || 
-        (t.team && t.team.toString().trim().toLowerCase() === selTeam) ||
-        (localMaps.userTeamByName?.[(t.userName || '').toLowerCase().trim()]?.toLowerCase() === selTeam);
+      const matchTeam = matchesValueInFilter(t.team, localFilters.team) ||
+        matchesValueInFilter(localMaps.userTeamByName?.[(t.userName || '').toLowerCase().trim()], localFilters.team);
       
       // 3. User Filter
-      const matchUser = !localFilters.user || isSameUser(t.userName, localFilters.user) || isSameUser(t.user, localFilters.user);
+      const matchUser = matchesUserInFilter(t.userName, localFilters.user) || matchesUserInFilter(t.user, localFilters.user);
       
       // 4. Project Filter
-      const matchProject = !localFilters.project || 
-        (t.project && t.project.toString().trim().toLowerCase() === localFilters.project.trim().toLowerCase());
+      const matchProject = matchesValueInFilter(t.project, localFilters.project);
       
       // 5. Search Filter
       const searchTerm = localFilters.search?.trim().toLowerCase();
@@ -803,41 +806,43 @@ const PersonalSpace = () => {
           </div>
 
           {user?.isAdmin && (
-            <NeumorphicDropdown
-              value={localFilters.team}
-              onChange={e => {
-                const newTeam = e.target.value;
+            <NeumorphicMultiDropdown
+              values={localFilters.team}
+              onChange={vals => {
                 setLocalFilters(prev => ({
                   ...prev,
-                  team: newTeam,
-                  user: '',
-                  project: ''
+                  team: vals,
+                  user: [],
+                  project: []
                 }));
               }}
               options={filterOptions.teams}
               defaultLabel="TEAMS"
+              allLabel="ALL TEAMS"
               className="min-w-[140px] shrink-0"
             />
           )}
 
-          <NeumorphicDropdown
-            value={localFilters.project}
-            onChange={e => setLocalFilters(prev => ({ ...prev, project: e.target.value }))}
+          <NeumorphicMultiDropdown
+            values={localFilters.project}
+            onChange={vals => setLocalFilters(prev => ({ ...prev, project: vals }))}
             options={filterOptions.projects}
             defaultLabel="PROJECTS"
+            allLabel="ALL PROJECTS"
             className="min-w-[140px] shrink-0"
           />
 
-          <NeumorphicDropdown
-            value={localFilters.user}
-            onChange={e => setLocalFilters(prev => ({ ...prev, user: e.target.value }))}
+          <NeumorphicMultiDropdown
+            values={localFilters.user}
+            onChange={vals => setLocalFilters(prev => ({ ...prev, user: vals }))}
             options={filterOptions.users}
             defaultLabel="MEMBERS"
+            allLabel="ALL MEMBERS"
             className="min-w-[140px] shrink-0"
           />
 
           <button 
-            onClick={() => setLocalFilters({ team: '', user: '', project: '', search: '' })}
+            onClick={() => setLocalFilters({ team: [], user: [], project: [], search: '' })}
             className={`w-[60px] h-[46px] flex items-center justify-center text-[14px] font-bold rounded-xl transition-all shrink-0 border ${isDark ? 'bg-slate-800 text-indigo-400 hover:bg-slate-700 border-slate-700 shadow-[4px_4px_10px_#0f172a,-4px_-4px_10px_#334155] active:shadow-[inset_3px_3px_8px_#0f172a,inset_-3px_-3px_8px_#334155]' : 'bg-white text-[#4f46e5] hover:bg-slate-50 border-white/50 shadow-[4px_4px_10px_rgba(163,177,198,0.4),-4px_-4px_10px_rgba(255,255,255,1)] active:shadow-[inset_3px_3px_8px_rgba(163,177,198,0.4),inset_-3px_-3px_8px_rgba(255,255,255,1)]'}`}
           >
             Clear

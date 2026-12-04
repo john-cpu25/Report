@@ -21,10 +21,12 @@ import {
   Calendar,
   Clock,
   Users,
-  Layers
+  Layers,
+  EyeOff
 } from 'lucide-react';
 import NeumorphicSearch from './buttons/NeumorphicSearch';
 import NeumorphicDropdown from './buttons/NeumorphicDropdown';
+import NeumorphicMultiDropdown from './buttons/NeumorphicMultiDropdown';
 import PillSwitcher from './buttons/PillSwitcher';
 import { GanttIcon, PerformanceIcon } from './buttons/CustomIcons';
 
@@ -205,10 +207,11 @@ const Planner = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [localSort, setLocalSort] = useState('team-asc');
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [localFilters, setLocalFilters] = useState({
-    team: '',
-    user: '',
-    project: '',
+    teams: [],
+    users: [],
+    projects: [],
     search: ''
   });
   const [hoveredTask, setHoveredTask] = useState(null);
@@ -389,21 +392,31 @@ const Planner = () => {
       if (t._createdBy) creators.add(t._createdBy);
     });
 
+    const activeUsers = (rawUsers && rawUsers.length > 0 ? rawUsers : dashboardUsers) || [];
+    activeUsers.forEach(u => {
+      if (!u || !u.team) return;
+      const tName = u.team.toString().trim().toUpperCase();
+      if (tName && tName !== 'MANAGER' && !tName.includes('MANAGEMENT')) {
+        teams.add(tName);
+      }
+    });
+
     return {
       teams: Array.from(teams).sort().map(v => ({ value: v, label: v })),
       projects: Array.from(projects).sort().map(v => ({ value: v, label: v })),
       users: Array.from(creators).sort().map(v => ({ value: v, label: v }))
     };
-  }, [dayTasks]);
+  }, [dayTasks, rawUsers, dashboardUsers]);
 
   // Apply toolbar filters & sort
   const filteredTasks = useMemo(() => {
     const q = (localFilters.search || '').trim().toLowerCase();
     return dayTasks
       .filter(t => {
-        if (localFilters.team && t._team !== localFilters.team) return false;
-        if (localFilters.project && t._project !== localFilters.project) return false;
-        if (localFilters.user && t._createdBy !== localFilters.user) return false;
+        if (hideCompleted && isTaskCompleted(t)) return false;
+        if (localFilters.teams.length > 0 && !localFilters.teams.includes(t._team)) return false;
+        if (localFilters.projects.length > 0 && !localFilters.projects.includes(t._project)) return false;
+        if (localFilters.users.length > 0 && !localFilters.users.includes(t._createdBy)) return false;
         if (q) {
           const hay = `${t._team} ${t._createdBy} ${t._project} ${t.taskName} ${t.userName}`.toLowerCase();
           if (!hay.includes(q)) return false;
@@ -424,7 +437,7 @@ const Planner = () => {
           a._startMin - b._startMin
         );
       });
-  }, [dayTasks, localFilters, localSort]);
+  }, [dayTasks, localFilters, localSort, hideCompleted]);
 
   // Build parent-child tree across filteredTasks, then group roots by TEAM -> CREATE BY -> PROJECT
   // and compute rowSpan counts on consecutive visible rows.
@@ -620,7 +633,7 @@ const Planner = () => {
 
     const q = (localFilters.search || '').trim().toLowerCase();
     let rows = Array.from(teamStats.values()).filter(r => {
-      if (localFilters.team && r.team !== localFilters.team) return false;
+      if (localFilters.teams.length > 0 && !localFilters.teams.includes(r.team)) return false;
       if (q) {
         const hay = `${r.team} ${r.members.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -696,32 +709,35 @@ const Planner = () => {
               <Filter size={22} className="text-[#4f46e5] fill-[#4f46e5] drop-shadow-[0_0_8px_rgba(79,70,229,0.4)]" />
             </div>
 
-            <NeumorphicDropdown
-              value={localFilters.team}
-              onChange={e => setLocalFilters(prev => ({ ...prev, team: e.target.value }))}
+            <NeumorphicMultiDropdown
+              values={localFilters.teams}
+              onChange={(vals) => setLocalFilters(prev => ({ ...prev, teams: vals }))}
               options={filterOptions.teams}
               defaultLabel="TEAMS"
-              className="min-w-[140px] shrink-0"
+              allLabel="ALL TEAMS"
+              className="min-w-[150px] shrink-0"
             />
 
-            <NeumorphicDropdown
-              value={localFilters.project}
-              onChange={e => setLocalFilters(prev => ({ ...prev, project: e.target.value }))}
+            <NeumorphicMultiDropdown
+              values={localFilters.projects}
+              onChange={(vals) => setLocalFilters(prev => ({ ...prev, projects: vals }))}
               options={filterOptions.projects}
               defaultLabel="PROJECTS"
-              className="min-w-[140px] shrink-0"
+              allLabel="ALL PROJECTS"
+              className="min-w-[150px] shrink-0"
             />
 
-            <NeumorphicDropdown
-              value={localFilters.user}
-              onChange={e => setLocalFilters(prev => ({ ...prev, user: e.target.value }))}
+            <NeumorphicMultiDropdown
+              values={localFilters.users}
+              onChange={(vals) => setLocalFilters(prev => ({ ...prev, users: vals }))}
               options={filterOptions.users}
               defaultLabel="CREATE BY"
-              className="min-w-[140px] shrink-0"
+              allLabel="ALL CREATE BY"
+              className="min-w-[150px] shrink-0"
             />
 
             <button
-              onClick={() => setLocalFilters({ team: '', user: '', project: '', search: '' })}
+              onClick={() => setLocalFilters({ teams: [], users: [], projects: [], search: '' })}
               className={`w-[60px] h-[46px] flex items-center justify-center text-[14px] font-bold rounded-xl transition-all shrink-0 border ${
                 isDark
                   ? 'bg-slate-800 text-indigo-400 hover:bg-slate-700 border-slate-700 shadow-[4px_4px_10px_#0f172a,-4px_-4px_10px_#334155]'
@@ -729,6 +745,23 @@ const Planner = () => {
               }`}
             >
               Clear
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHideCompleted(prev => !prev)}
+              style={{ paddingLeft: '12px', paddingRight: '12px' }}
+              title="Bật/tắt ẩn các task đã hoàn thành"
+              className={`h-[46px] flex items-center justify-center gap-2 text-[13px] font-bold rounded-xl transition-all shrink-0 border whitespace-nowrap cursor-pointer ${
+                hideCompleted
+                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
+                  : isDark
+                  ? 'bg-slate-800 text-slate-300 hover:bg-slate-700 border-slate-700 shadow-[4px_4px_10px_#0f172a,-4px_-4px_10px_#334155]'
+                  : 'bg-white text-slate-700 hover:bg-slate-50 border-white/50 shadow-[4px_4px_10px_rgba(163,177,198,0.4),-4px_-4px_10px_rgba(255,255,255,1)]'
+              }`}
+            >
+              <EyeOff size={15} />
+              <span>Ẩn đã xong</span>
             </button>
 
             <div className="flex items-center shrink-0 border-l border-r border-[var(--border)] px-3 mx-1">

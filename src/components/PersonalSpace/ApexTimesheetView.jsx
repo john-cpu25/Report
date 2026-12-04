@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../supabaseClient';
 import { getCachedApexTimesheetData, subscribeApexTimesheetData, fetchApexTimesheetData } from '../../services/apexTimesheetCache';
 import { getCanonicalName, isSameUser } from '../../utils/userUtils';
+import { toFilterArray, matchesValueInFilter, matchesUserInFilter } from '../../utils/filterUtils';
 import { getWeeksForMonth, getMonthFromISOWeek, isRecordInTimeRange, getWeeksInDateRange, filterRecordByDateRange } from '../../utils/timeUtils';
 
 const formatHoursAndMinutes = (hoursDecimal) => {
@@ -222,25 +223,22 @@ const ApexTimesheetView = forwardRef(({
       const taskType = (timeSheetTypeMap[record.kind] || 'GENERAL').toString().trim().toUpperCase();
 
       // 1. Team filter
-      if (selectedTeam) {
-        const selT = selectedTeam.trim().toLowerCase();
-        if (teamName.toLowerCase() !== selT) return;
-      }
+      if (!matchesValueInFilter(teamName, selectedTeam)) return;
 
       // 2. Project filter
-      if (selectedProject) {
-        const selP = selectedProject.trim().toLowerCase();
-        const matchProj = projectCode.toLowerCase() === selP ||
-                          projectFullName.toLowerCase() === selP ||
-                          projectFullName.toLowerCase().includes(selP) ||
-                          projectCode.toLowerCase().includes(selP);
+      const selProjs = toFilterArray(selectedProject).map(p => p.toLowerCase());
+      if (selProjs.length > 0) {
+        const matchProj = selProjs.some(selP =>
+          projectCode.toLowerCase() === selP ||
+          projectFullName.toLowerCase() === selP ||
+          projectFullName.toLowerCase().includes(selP) ||
+          projectCode.toLowerCase().includes(selP)
+        );
         if (!matchProj) return;
       }
 
       // 3. User / Member filter
-      if (selectedUser) {
-        if (!isSameUser(rawUserName, selectedUser) && !isSameUser(userName, selectedUser)) return;
-      }
+      if (!matchesUserInFilter(rawUserName, selectedUser) && !matchesUserInFilter(userName, selectedUser)) return;
 
       // 4. Search text filter
       if (searchQuery) {

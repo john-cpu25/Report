@@ -383,7 +383,8 @@ const PerformanceView = forwardRef(({
       }
     });
 
-    const selTeamNorm = (selectedTeam || '').trim().toLowerCase();
+    const selTeamsNorm = Array.isArray(selectedTeam) ? selectedTeam.map(t => String(t).trim().toLowerCase()).filter(Boolean) : (selectedTeam ? [String(selectedTeam).trim().toLowerCase()] : []);
+    const selTeamNorm = selTeamsNorm[0] || '';
     const allUsersList = [...(rawUsers || []), ...(dashboardUsers || [])].filter(u => {
       const n = (u?.name || u?.full_name || '').toLowerCase();
       const em = (u?.email || '').toLowerCase();
@@ -410,18 +411,18 @@ const PerformanceView = forwardRef(({
       }
     };
 
-    if (selTeamNorm) {
+    if (selTeamsNorm.length > 0) {
       // ── WHEN A SPECIFIC TEAM IS FILTERED (e.g. PT&REO) ──
       // 1. Include registered members of this team from KNOWN_APEX_USERS
       KNOWN_APEX_USERS.forEach(u => {
-        if (u.team && u.team.trim().toLowerCase() === selTeamNorm) {
+        if (u.team && selTeamsNorm.includes(u.team.trim().toLowerCase())) {
           addStaff(getCanonicalStaffName(u.name));
         }
       });
 
       // 2. Include registered members from database
       allUsersList.forEach(u => {
-        if (u.name && u.team && u.team.trim().toLowerCase() === selTeamNorm) {
+        if (u.name && u.team && selTeamsNorm.includes(u.team.trim().toLowerCase())) {
           addStaff(getCanonicalStaffName(u.name));
         }
       });
