@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Moon, 
@@ -15,7 +15,9 @@ import {
   Ban,
   Box,
   Cpu,
-  Zap
+  Zap,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
@@ -28,6 +30,17 @@ const Settings = ({ theme, setTheme, background, setBackground }) => {
     graphicsMode = 'ULTRA_3D',
     setGraphicsMode
   } = useApp();
+
+  const [hideUI, setHideUI] = useState(false);
+
+  useEffect(() => {
+    if (!hideUI) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setHideUI(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hideUI]);
 
   const themes = [
     {
@@ -109,7 +122,32 @@ const Settings = ({ theme, setTheme, background, setBackground }) => {
 
   return (
     <div className="settings-page">
-      {/* Interface Style */}
+      {hideUI ? (
+        <div className="fixed bottom-6 right-6 z-50">
+          <button
+            type="button"
+            onClick={() => setHideUI(false)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-xs font-bold shadow-lg backdrop-blur-md bg-[var(--bg-card)]/85 text-[var(--text-main)] border border-[var(--border)] hover:border-indigo-500 transition-all cursor-pointer"
+          >
+            <Eye size={15} className="text-indigo-500" />
+            <span>Hiện lại cài đặt</span>
+            <span className="text-[10px] opacity-60">(Esc)</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="flex justify-end mb-2">
+            <button
+              type="button"
+              onClick={() => setHideUI(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[var(--bg-card)]/90 text-[var(--text-main)] border border-[var(--border)] hover:border-indigo-500 shadow-sm transition-all cursor-pointer"
+            >
+              <EyeOff size={14} className="text-indigo-500" />
+              <span>Ẩn bảng · Xem full hiệu ứng</span>
+            </button>
+          </div>
+
+          {/* Interface Style */}
       <div className="settings-section">
         <p className="settings-section-label">Interface Style</p>
         <div className="settings-group">
@@ -314,6 +352,8 @@ const Settings = ({ theme, setTheme, background, setBackground }) => {
           </div>
         </div>
       </div>
+        </>
+      )}
 
     </div>
   );
